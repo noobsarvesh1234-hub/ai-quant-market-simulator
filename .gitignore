@@ -1,0 +1,14 @@
+# Compiled C++ Engine
+*.exe
+a.out
+
+# Python Virtual Environments & Cache
+__pycache__/
+*.pyc
+venv/
+env/
+
+# Databases & Generated Data
+*.db
+*.sqlite3
+trajectory_paths.csv

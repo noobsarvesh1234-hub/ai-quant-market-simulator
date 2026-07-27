@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>ML Quant Dashboard</title>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+        <style>
+            body { background: linear-gradient(135deg, #0f172a, #020617); color: #e2e8f0; font-family: 'Inter', sans-serif; text-align: center; margin: 0; padding: 40px 20px; min-height: 100vh; }
+            .dashboard-container { background: rgba(30, 41, 59, 0.7); border: 1px solid #334155; border-radius: 16px; padding: 30px; max-width: 1000px; margin: auto; box-shadow: 0 20px 40px -10px rgba(0,0,0,0.5); backdrop-filter: blur(10px); }
+            h2 { margin-top: 0; font-weight: 800; color: #f8fafc; font-size: 28px; }
+            .control-panel { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
+            input { padding: 12px 20px; width: 250px; font-size: 16px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: white; text-transform: uppercase; outline: none;}
+            button { padding: 12px 24px; font-size: 16px; background-color: #00ffcc; color: #020617; border: none; font-weight: 600; cursor: pointer; border-radius: 8px; }
+            button:hover { background-color: #00e6b8; }
+            
+            .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 25px; background: #0f172a; padding: 15px; border-radius: 10px; border: 1px solid #1e293b; }
+            .status-box { font-size: 14px; font-weight: 600; color: #94a3b8; }
+            .highlight { color: #00ffcc; font-size: 16px; display: block; margin-top: 5px;}
+            .highlight.backtest { color: #facc15; }
+            .highlight.risk { color: #ff4d4d; }
+            
+            .chart-wrapper { background: #0f172a; border-radius: 12px; padding: 20px; border: 1px solid #1e293b; margin-bottom: 25px; }
+            canvas { width: 100% !important; height: 450px !important; }
+
+            table { width: 100%; border-collapse: collapse; margin-top: 10px; background: #0f172a; border-radius: 10px; overflow: hidden; }
+            th, td { padding: 12px; text-align: center; border-bottom: 1px solid #1e293b; font-size: 14px; }
+            th { background-color: #1e293b; color: #cbd5e1; text-transform: uppercase; }
+            td { color: #94a3b8; }
+        </style>
+    </head>
+    <body onload="fetchHistory()">
+        <div class="dashboard-container">
+            <h2>Multi-Modal AI Market Simulator</h2>
+            
+            <div class="control-panel">
+                <input type="text" id="tickerInput" placeholder="Enter Ticker or Name">
+                <button onclick="startSimulation()">Analyze & Simulate</button>
+            </div>
+            
+            <div class="status-grid">
+                <div class="status-box">Baseline Validation (T-30 Backtest): <span id="backtestStatus" class="highlight backtest">Waiting...</span></div>
+                <div class="status-box">AI Classifier (Random Forest): <span id="rfStatus" class="highlight">Waiting...</span></div>
+                <div class="status-box">K-Means Volatility Regime: <span id="regimeStatus" class="highlight">Waiting...</span></div>
+                <div class="status-box">FinBERT News Sentiment: <span id="nlpStatus" class="highlight">Waiting...</span></div>
+                <div class="status-box" style="grid-column: span 2;">Historical Risk Profile: <span id="riskStatus" class="highlight risk">Waiting...</span></div>
+            </div>
+            
+            <div class="chart-wrapper">
+                <canvas id="liveChart"></canvas>
+            </div>
+
+            <h3 style="color: #94a3b8; text-align: left; margin-bottom: 5px;">MLOps Audit Log (Recent AI Runs)</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Ticker</th>
+                        <th>AI Signal</th>
+                        <th>Confidence</th>
+                    </tr>
+                </thead>
+                <tbody id="historyTableBody"></tbody>
+            </table>
+        </div>
+
+        <script>
+            const ctx = document.getElementById('liveChart').getContext('2d');
+            const chart = new Chart(ctx, {
+                type: 'line',
+                data: { labels: [], datasets: [
+                    { label: 'Historical (30D)', data: [], borderColor: '#94a3b8', borderWidth: 2, pointRadius: 0, fill: true, backgroundColor: 'rgba(148, 163, 184, 0.05)'},
+                    { label: 'Baseline Forecast', data: [], borderColor: '#00ffcc', borderWidth: 2, pointRadius: 0, borderDash: [5, 5]},
+                    { label: 'Upper 95% Bound', data: [], borderColor: 'rgba(0, 255, 204, 0.2)', borderWidth: 1, pointRadius: 0 },
+                    { label: 'Lower 5% Bound', data: [], borderColor: 'rgba(0, 255, 204, 0.2)', borderWidth: 1, pointRadius: 0, fill: '-1', backgroundColor: 'rgba(0, 255, 204, 0.15)' }
+                ]},
+                options: { animation: false, responsive: true, maintainAspectRatio: false, interaction: { intersect: false, mode: 'index' },
+                    scales: { x: { grid: { color: '#1e293b' }, ticks: { color: '#64748b' } }, y: { grid: { color: '#1e293b' }, ticks: { color: '#64748b' }} },
+                    plugins: { legend: { labels: { color: '#cbd5e1' } } } }
+            });
+
+            async function fetchHistory() {
+                try {
+                    const response = await fetch('/history');
+                    const data = await response.json();
+                    const tbody = document.getElementById('historyTableBody');
+                    tbody.innerHTML = '';
+                    data.forEach(row => {
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = `
+                            <td>${new Date(row.timestamp).toLocaleTimeString()}</td>
+                            <td style="color: white; font-weight: bold;">${row.ticker}</td>
+                            <td style="color: ${row.ai_signal === 'BUY' ? '#00ffcc' : '#ff4d4d'}; font-weight: bold;">${row.ai_signal}</td>
+                            <td>${row.confidence_pct.toFixed(1)}%</td>
+                        `;
+                        tbody.appendChild(tr);
+                    });
+                } catch (e) {}
+            }
+
+            let ws;
+            let dayCounter = 1;
+
+            function startSimulation() {
+                const ticker = document.getElementById('tickerInput').value.toUpperCase();
+                if (!ticker) return;
+
+                chart.data.labels = []; chart.data.datasets.forEach(d => d.data = []); chart.update();
+                document.getElementById('backtestStatus').innerText = "Running validation...";
+                document.getElementById('regimeStatus').innerText = "Analyzing Clusters...";
+                document.getElementById('nlpStatus').innerText = "Scraping Headlines...";
+                document.getElementById('rfStatus').innerText = "Extracting Features...";
+                document.getElementById('riskStatus').innerText = "Calculating metrics...";
+
+                const protocol = window.location.protocol === "https:" ? "wss://" : "ws://";
+                ws = new WebSocket(protocol + window.location.host + "/stream");
+                ws.onopen = () => ws.send(ticker);
+                
+                ws.onmessage = function(event) {
+                    const data = event.data;
+                    
+                    if (data.startsWith("HIST:")) {
+                        const histData = JSON.parse(data.replace("HIST:", ""));
+                        let startDay = -histData.length;
+                        histData.forEach((price, index) => {
+                            chart.data.labels.push("T" + startDay++);
+                            chart.data.datasets[0].data.push(price);
+                            if (index === histData.length - 1) {
+                                chart.data.datasets[1].data.push(price); chart.data.datasets[2].data.push(price); chart.data.datasets[3].data.push(price);
+                            } else {
+                                chart.data.datasets[1].data.push(null); chart.data.datasets[2].data.push(null); chart.data.datasets[3].data.push(null);
+                            }
+                        });
+                        chart.update(); dayCounter = 1; 
+                    } else if (data.startsWith("REGIME:")) document.getElementById('regimeStatus').innerText = data.replace("REGIME:", "");
+                    else if (data.startsWith("NLP:")) document.getElementById('nlpStatus').innerText = data.replace("NLP:", "");
+                    else if (data.startsWith("BACKTEST:")) document.getElementById('backtestStatus').innerText = data.replace("BACKTEST:", "");
+                    else if (data.startsWith("ML SIGNAL:")) document.getElementById('rfStatus').innerText = data.replace("ML SIGNAL:", "");
+                    else if (data.startsWith("METRICS:")) document.getElementById('riskStatus').innerText = data.replace("METRICS:", "");
+                    else {
+                        const parts = data.split(",");
+                        chart.data.labels.push("T+" + dayCounter++);
+                        chart.data.datasets[0].data.push(null); 
+                        chart.data.datasets[1].data.push(parseFloat(parts[0])); chart.data.datasets[2].data.push(parseFloat(parts[1])); chart.data.datasets[3].data.push(parseFloat(parts[2])); 
+                        chart.update();
+                    }
+                };
+                
+                ws.onclose = () => { fetchHistory(); };
+            }
+        </script>
+    </body>
+</html>
