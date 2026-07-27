@@ -91,10 +91,9 @@ Classifier        Sentiment Model   Clustering
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/<your-username>/ai-quant-market-simulator.git
+git clone https://github.com/noobsarvesh1234-hub/ai-quant-market-simulator.git
 cd ai-quant-market-simulator
 ```
-*(Note: Replace `<your-username>` with your actual GitHub username)*
 
 ### 2. Install Dependencies
 ```bash
